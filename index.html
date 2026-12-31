@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Empowered Magical Solitaire - 3D Action RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #070b14; color: #f8fafc; font-family: 'Inter', sans-serif;
+    }
+    .font-title { font-family: 'Cinzel', serif; }
+    #game-container { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(7, 11, 20, 0.92));
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+    }
+    .gold-btn {
+      background: linear-gradient(135deg, #f59e0b 0%, #eab308 50%, #ca8a04 100%);
+      color: #090d16; font-weight: 800;
+      box-shadow: 0 4px 18px rgba(234, 179, 8, 0.35), inset 0 1px 0 rgba(255,255,255,0.6);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .gold-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .gold-btn:active { transform: translateY(1px) scale(0.98); }
+
+    .dark-btn {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      color: #fde68a;
+      transition: all 0.15s ease;
+    }
+    .dark-btn:hover { background: rgba(30, 41, 59, 0.95); border-color: rgba(250, 204, 21, 0.75); }
+
+    .floating-dmg {
+      position: fixed; pointer-events: none; z-index: 40;
+      font-weight: 900; text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+      animation: floatUp 0.9s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -55px) scale(1.25); }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15,23,42,0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(234,179,8,0.5); border-radius: 999px; }
+
+    /* Mobile Touch Controls */
+    .touch-pad {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Viewport -->
+  <div id="game-container"></div>
+
+  <!-- Screen Flash Overlay (Shockwave / Hit) -->
+  <div id="screen-flash" class="fixed inset-0 pointer-events-none z-20 opacity-0 transition-opacity duration-200 bg-amber-300"></div>
+
+  <!-- Floating Damage Container -->
+  <div id="dmg-layer" class="fixed inset-0 pointer-events-none z-30"></div>
+
+  <!-- ================= START / CHARACTER SELECT OVERLAY ================= -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-panel rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-5 sm:p-8 text-center">
+      <div class="inline-block px-3 py-1 rounded-full text-xs font-bold tracking-widest uppercase bg-amber-500/20 border border-amber-400/40 text-amber-300 mb-3">
+        Chapter 82 • Casino Island Solitaires
+      </div>
+      <h1 class="font-title text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 drop-shadow-lg">
+        The Empowered Magical Solitaire
+      </h1>
+      <p class="text-slate-300 text-xs sm:text-sm mt-2">
+        By: <span class="text-amber-300 font-semibold">Brit Cassaway ShakeSpears</span> (May 11, 2017) • 3D Action RPG
+      </p>
+      <p class="text-slate-400 text-xs sm:text-sm mt-2 max-w-2xl mx-auto">
+        Choose one of the 5 humble heroes to enter Casino Island Solitaires and defeat <span class="text-rose-400 font-bold">Grint</span> and his forbidden 1 Ace, 2 Kings &amp; 2 Queens. Never cheat—play with humility, focus, and unleash <kbd class="px-1.5 py-0.5 bg-slate-800 border border-amber-400/40 rounded text-amber-300">SPACE</kbd> Shockwaves!
+      </p>
+
+      <!-- Hero Grid -->
+      <div id="hero-select-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-6 text-left"></div>
+
+      <!-- Controls Quick Guide -->
+      <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-300">
+        <div class="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2"><b class="text-amber-300">WASD / Arrows</b><br/>Move / Run</div>
+        <div class="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2"><b class="text-amber-300">Click / E</b><br/>Card Strike</div>
+        <div class="rounded-lg bg-slate-900/70 border border-amber-400/50 p-2"><b class="text-yellow-300">SPACEBAR</b><br/>AoE Shockwave</div>
+        <div class="rounded-lg bg-slate-900/70 border border-slate-700/70 p-2"><b class="text-amber-300">V / Shift</b><br/>3P-1P Cam / Sprint</div>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button id="btn-start-game" class="gold-btn rounded-xl px-8 py-3 text-base sm:text-lg tracking-wide cursor-pointer">
+          PLAY NOW
+        </button>
+        <button onclick="openModal('story-modal')" class="dark-btn rounded-xl px-5 py-3 text-sm font-bold cursor-pointer">
+          Read Story &amp; Moral Lesson
+        </button>
+        <button onclick="openModal('rig-modal')" class="dark-btn rounded-xl px-5 py-3 text-sm font-bold cursor-pointer">
+          Character Rig Inspector
+        </button>
+      </div>
+
+      <div class="mt-4 text-xs text-amber-300/90 font-semibold">
+        Saved All-Time High Score: <span id="start-highscore" class="text-white font-black">0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ACTIVE GAME HUD ================= -->
+  <div id="hud" class="hidden fixed inset-0 pointer-events-none z-30 p-2 sm:p-4 flex flex-col justify-between">
+    <!-- Top Row: Player Stats | Level/Boss/Score | Mini-map -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Player Card -->
+      <div class="glass-panel rounded-xl p-2.5 sm:p-3 w-56 sm:w-68 pointer-events-auto">
+        <div class="flex items-center justify-between">
+          <div>
+            <div id="hud-hero-name" class="font-title font-bold text-amber-300 text-sm sm:text-base leading-tight">Gupp</div>
+            <div id="hud-hero-class" class="text-[10px] text-slate-400">Balanced Gambler</div>
+          </div>
+          <div class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-black">
+            LVL <span id="hud-level">1</span>/100
+          </div>
+        </div>
+
+        <!-- HP Bar -->
+        <div class="mt-2">
+          <div class="flex justify-between text-[10px] font-bold mb-0.5">
+            <span class="text-rose-300">HP</span>
+            <span id="hud-hp-text" class="text-white">120 / 120</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+            <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-400 transition-all duration-150" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- XP Bar -->
+        <div class="mt-1.5">
+          <div class="flex justify-between text-[10px] font-bold mb-0.5">
+            <span class="text-sky-300">XP</span>
+            <span id="hud-xp-text" class="text-slate-300">0 / 100</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+            <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-sky-500 to-amber-300 transition-all duration-150" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Shockwave Bar -->
+        <div class="mt-1.5">
+          <div class="flex justify-between text-[10px] font-bold mb-0.5">
+            <span class="text-yellow-300">SHOCKWAVE [SPACE]</span>
+            <span id="hud-sw-text" class="text-emerald-300">READY</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+            <div id="hud-sw-bar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-200 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+
+        <!-- Coins & Skill Points -->
+        <div class="mt-2 flex items-center justify-between text-[11px] font-bold">
+          <span class="text-amber-300">🪙 <span id="hud-coins">0</span></span>
+          <span class="text-purple-300">★ SP: <span id="hud-sp">0</span></span>
+          <span id="hud-mode-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] uppercase">Normal</span>
+        </div>
+      </div>
+
+      <!-- Center: Score / Wave / Boss Banner -->
+      <div class="flex flex-col items-center gap-1.5 max-w-xs sm:max-w-md w-full px-1">
+        <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-3 text-xs font-bold">
+          <span class="text-slate-300">SCORE: <b id="hud-score" class="text-amber-300">0</b></span>
+          <span class="text-slate-600">|</span>
+          <span class="text-slate-300">HIGH: <b id="hud-highscore" class="text-emerald-300">0</b></span>
+          <span class="text-slate-600 hidden sm:inline">|</span>
+          <span class="text-rose-300 hidden sm:inline">FOES: <b id="hud-enemies">0</b></span>
+        </div>
+
+        <!-- Boss HP Bar (shown when boss alive) -->
+        <div id="boss-hud" class="hidden glass-panel rounded-xl px-3 py-1.5 w-full border-rose-500/60">
+          <div class="flex justify-between text-[10px] sm:text-xs font-black">
+            <span id="boss-name" class="text-rose-400">BOSS: GRINT (1A • 2K • 2Q)</span>
+            <span id="boss-hp-text" class="text-white">500 / 500</span>
+          </div>
+          <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden mt-1 border border-rose-500/40">
+            <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-rose-700 via-red-500 to-amber-400 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live 2D Mini-map -->
+      <div class="glass-panel rounded-xl p-1.5 pointer-events-auto flex flex-col items-center">
+        <canvas id="minimap" width="116" height="116" class="rounded-lg bg-slate-950/90 border border-amber-400/30 w-20 h-20 sm:w-28 sm:h-28"></canvas>
+        <div class="text-[9px] text-slate-400 font-bold mt-0.5 tracking-wider">ISLAND RADAR</div>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Quests | Action Toolbar -->
+    <div class="flex items-end justify-between gap-2">
+      <!-- Active Quests -->
+      <div class="glass-panel rounded-xl p-2.5 w-52 sm:w-64 pointer-events-auto hidden md:block">
+        <div class="text-[10px] font-black tracking-widest text-amber-300 uppercase mb-1">Active Quests</div>
+        <div id="quest-list" class="space-y-1 text-[11px] text-slate-200"></div>
+      </div>
+
+      <!-- Dialogue Toast -->
+      <div id="dialogue-toast" class="hidden glass-panel rounded-xl px-4 py-2.5 max-w-md mx-auto pointer-events-auto border-amber-400/70">
+        <div class="text-[10px] font-black uppercase tracking-wider text-amber-300" id="dialogue-speaker">Grunger</div>
+        <div class="text-xs text-slate-100 mt-0.5" id="dialogue-text"></div>
+      </div>
+
+      <!-- Bottom Right Toolbar -->
+      <div class="flex flex-wrap justify-end gap-1.5 pointer-events-auto ml-auto">
+        <button onclick="triggerShockwave()" class="gold-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs cursor-pointer">💥 Shockwave</button>
+        <button onclick="toggleCameraMode()" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">🎥 <span id="cam-label">3P</span></button>
+        <button onclick="openModal('skills-modal')" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">⚡ Skills</button>
+        <button onclick="openModal('inv-modal')" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">🃏 Relics</button>
+        <button onclick="openModal('rig-modal')" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">🦴 Rig</button>
+        <button onclick="openModal('story-modal')" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">📜 Story</button>
+        <button onclick="toggleAudio()" id="btn-audio" class="dark-btn rounded-lg px-2.5 py-2 text-[11px] sm:text-xs font-bold cursor-pointer">🔊 On</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="mobile-controls" class="hidden fixed bottom-20 left-3 right-3 z-30 flex justify-between pointer-events-none md:hidden">
+    <div id="touch-dpad" class="touch-pad pointer-events-auto w-28 h-28 rounded-full glass-panel flex items-center justify-center relative">
+      <div id="touch-knob" class="w-10 h-10 rounded-full bg-amber-400/70 border border-white/60"></div>
+    </div>
+    <div class="flex flex-col gap-2 pointer-events-auto">
+      <button ontouchstart="playerAttack()" class="gold-btn rounded-full w-16 h-16 text-xs font-black">STRIKE</button>
+      <button ontouchstart="triggerShockwave()" class="dark-btn rounded-full w-16 h-12 text-[10px] font-black border-yellow-400">WAVE</button>
+    </div>
+  </div>
+
+  <!-- ================= BOSS DEFEAT DIALOG (CLICK OUTSIDE = ENDLESS NON-STOP!) ================= -->
+  <div id="boss-defeat-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl p-6 max-w-md w-full text-center border-amber-400/80" onclick="event.stopPropagation()">
+      <div class="text-xs font-black tracking-widest uppercase text-emerald-300 mb-1">Boss Defeated!</div>
+      <h2 class="font-title text-2xl sm:text-3xl font-black text-amber-300">Grint's Fraudulent Hand Shattered!</h2>
+      <p class="text-xs sm:text-sm text-slate-300 mt-2">
+        Level <span id="bd-level" class="text-white font-bold">1</span> cleared! Choose your path — or click <b>outside this dialog</b> to immediately continue <b>non-stop Endless Mode</b> up to Level 100!
+      </p>
+      <div class="mt-4 grid grid-cols-2 gap-3">
+        <button onclick="chooseNextLevel()" class="gold-btn rounded-xl py-3 px-4 text-sm cursor-pointer">
+          Next Level ▶
+        </button>
+        <button onclick="chooseEndlessMode()" class="dark-btn rounded-xl py-3 px-4 text-sm font-bold border-rose-400/70 text-rose-200 cursor-pointer">
+          Endless Game ∞
+        </button>
+      </div>
+      <p class="text-[11px] text-amber-200/80 mt-3">
+        High Score (permanently saved): <b id="bd-highscore">0</b>
+      </p>
+    </div>
+  </div>
+
+  <!-- ================= LEVEL 100 VICTORY MODAL ================= -->
+  <div id="victory-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div class="glass-panel rounded-2xl p-6 sm:p-8 max-w-md w-full text-center border-amber-400">
+      <div class="text-xs font-black tracking-widest uppercase text-amber-300">Grand Champion of Casino Island Solitaires</div>
+      <h2 class="font-title text-3xl font-black text-white mt-1">Level 100 Conquered!</h2>
+      <p class="text-sm text-slate-300 mt-2">
+        You proved that humility, focus, and discipline defeat pride and cheating! Your High Score is saved forever.
+      </p>
+      <div class="mt-4 text-lg font-black text-amber-300">Final High Score: <span id="vic-highscore">0</span></div>
+      <button onclick="startNewGameKeepHighScore()" class="gold-btn rounded-xl px-6 py-3 mt-5 text-sm cursor-pointer">
+        New Game (Keep High Score)
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= SKILL TREE MODAL ================= -->
+  <div id="skills-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onclick="closeModal('skills-modal')">
+    <div class="glass-panel rounded-2xl p-5 max-w-lg w-full" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-title text-xl font-bold text-amber-300">Progression &amp; Skill Tree</h3>
+        <button onclick="closeModal('skills-modal')" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="text-xs text-purple-300 font-bold mb-3">Available Skill Points: <span id="modal-sp">0</span></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="skill-grid"></div>
+    </div>
+  </div>
+
+  <!-- ================= INVENTORY / RELICS MODAL ================= -->
+  <div id="inv-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onclick="closeModal('inv-modal')">
+    <div class="glass-panel rounded-2xl p-5 max-w-lg w-full" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-title text-xl font-bold text-amber-300">Inventory &amp; Magical Relics</h3>
+        <button onclick="closeModal('inv-modal')" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="text-xs text-amber-300 font-bold mb-3">Poker Coins: 🪙 <span id="modal-coins">0</span></div>
+      <div id="relic-grid" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- ================= CHARACTER RIG INSPECTOR MODAL ================= -->
+  <div id="rig-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" onclick="closeModal('rig-modal')">
+    <div class="glass-panel rounded-2xl p-5 max-w-2xl w-full max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="font-title text-xl font-bold text-amber-300">Realistic 3D Character Rig Inspector</h3>
+        <button onclick="closeModal('rig-modal')" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">
+        All protagonists, NPCs (Grunger, Franco Debonaire), and antagonist (Grint) are built with hierarchical articulated Three.js bone groups simulating an 8-part humanoid anatomy:
+      </p>
+      <div class="space-y-2 text-xs">
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">0. Head, Cranium &amp; Facial Rig (Head, Jaw, LeftEye, RightEye):</b> May hiwalay na Jaw bone para sa speech lip-sync, animated eyes, at warm subsurface-scattering-style highlights sa ilong at tenga.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">1. Neck &amp; Clavicles (Neck, LeftShoulder, RightShoulder):</b> Gumagamit ng Clavicle Auto-Lift para natural na umaangat ang balikat kapag itinaas ang braso sa pag-atake.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">2. Thorax, Ribcage &amp; Abdomen (Chest, UpperChest, Spine):</b> Tatlong spine segments para sa natural na breathing idle at movement lean.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">3. Pelvis / Hips (Hips):</b> Root bone ng humanoid avatar kung saan nakakabit ang Center of Mass at ground motion.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">4. Arms + Twist Bones (UpperArm, LowerArm + Twist):</b> Smooth rotation interpolation para hindi magmukhang twisted/candy-wrapper ang braso.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">5. Hands &amp; 15 Phalanges (Hand + Finger Groups):</b> Articulated palms at fingers na nakahawak sa glowing Magical Card weapons.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">6. Thighs, Knees &amp; Shins (UpperLeg, LowerLeg):</b> Hinged knee joint constraints para hindi bumaliktad ang tuhod habang tumatakbo.</div>
+        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-700"><b class="text-amber-300">7. Ankles, Feet &amp; Toes (Foot, Toes):</b> Ground-aligned stepping cycle na nagti-trigger ng procedural footstep SFX.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FULL STORY & MORAL LESSON MODAL ================= -->
+  <div id="story-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" onclick="closeModal('story-modal')">
+    <div class="glass-panel rounded-2xl p-5 sm:p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center mb-2">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300">May 11, 2017 • Chapter 82</div>
+          <h3 class="font-title text-xl font-bold text-white">The Empowered Magical Solitaire</h3>
+          <div class="text-xs text-slate-400">By: Brit Cassaway ShakeSpears</div>
+        </div>
+        <button onclick="closeModal('story-modal')" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="text-xs sm:text-sm text-slate-200 leading-relaxed space-y-3 mt-3">
+        <p>Once upon a time there is the place wherein this Casino Island Solitaires is very deserving of respect in each move to aim and gain some gambling such poker coins in bet to win. The 6 visitors who wanted to join and play this game are <b>Gupp, Ezron, Gean, Hezia, Rupert, and Grint</b>. The laws of Casino Island Solitaires held by <b>Grunger</b> strictly prohibit cheating in the 52-card columns and rows.</p>
+        <p>After supper, solitaire artist <b>Franco Debonaire</b> began dealing the jackpot round. Gupp bet 14 cards in a row, Ezron bet 14 cards in a column of aces, Gean bet 14 cards in a column of kings, Hezia bet 14 cards in a row of kings and aces, and Rupert bet 14 cards in a row of 2 kings and 1 king. Lastly, <b>Grint</b> bet 14 cards in row and column just to cheat—already holding <b>1 ace, 2 kings, and 2 queens</b> before the game even started!</p>
+        <p>Ezron, Rupert, Gupp, Gean, and Hezia called out Grint's fraudulent deal. Grunger declared the curse command of <b>"Empowered Magical Solitaire"</b>: no cheat can win for the humble, and cheating with pride brings loss and bankruptcy. In the end, <b>Gupp and Gean</b> took 1st place; <b>Ezron, Hezia, and Rupert</b> tied for 2nd place; and Grint forfeited in 3rd place, banned from entering again.</p>
+        <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-400/40">
+          <div class="font-title font-bold text-amber-300 text-sm mb-1">Moral Lesson</div>
+          <p class="text-xs text-amber-100">
+            Don't underestimate and prevail the game for deterioration or worst. The true way to respect and win every prestigious battle is to have faith and humility. Without fraudulent cheating or stealing, concentration alone deserves victory or an honorable defeat with a second chance. Pride, stealing, and cheating waste focus and bring no second chances. Stay humble and concentrate in every move.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN GAME SCRIPT ================= -->
+  <script>
+    // ---------------------------------------------------------
+    // 1. GLOBAL CONFIG, HEROES, RELICS, AUDIO & PERSISTENCE
+    // ---------------------------------------------------------
+    const HIGHSCORE_KEY = 'ems_high_score_v1';
+    const MAX_LEVEL = 100;
+
+    const HEROES = [
+      { id: 'gupp', name: 'Gupp', role: 'Balanced Gambler', hp: 140, atk: 24, spd: 12, color: 0x38bdf8, accent: 0xfacc15, desc: 'Focused row bettor. Balanced HP, Attack, and Speed.' },
+      { id: 'ezron', name: 'Ezron', role: 'Ace Sentinel', hp: 170, atk: 20, spd: 11, color: 0x34d399, accent: 0xfef08a, desc: 'Column of Aces guardian. High durability & steady strikes.' },
+      { id: 'gean', name: 'Gean', role: 'King Vanguard', hp: 160, atk: 26, spd: 10.5, color: 0xf59e0b, accent: 0xffffff, desc: 'Champion of Kings. Heavy magical card damage.' },
+      { id: 'hezia', name: 'Hezia', role: 'Royal Duelist', hp: 125, atk: 29, spd: 13.5, color: 0xc084fc, accent: 0xfde047, desc: 'Swift Kings & Aces strategist. Fast attack & sprint.' },
+      { id: 'rupert', name: 'Rupert', role: 'Tactical Dealer', hp: 135, atk: 25, spd: 12.5, color: 0xfb7185, accent: 0xfde68a, desc: 'Humble tactician. Enhanced Shockwave synergy.' }
+    ];
+
+    const RELICS = [
+      { id: 'ace_focus', name: 'Ace of Focus', cost: 25, bonus: '+10 ATK', apply: () => { state.bonusAtk += 10; } },
+      { id: 'king_might', name: 'King of Humble Might', cost: 35, bonus: '+50 Max HP', apply: () => { state.maxHp += 50; state.hp += 50; } },
+      { id: 'queen_patience', name: 'Queen of Patience', cost: 40, bonus: '+35 Shockwave DMG', apply: () => { state.shockwaveDmg += 35; } },
+      { id: 'jack_discipline', name: 'Jack of Discipline', cost: 30, bonus: '+2 Move Speed', apply: () => { state.speed += 2; } }
+    ];
+
+    function getSavedHighScore() {
+      try { return parseInt(localStorage.getItem(HIGHSCORE_KEY) || '0', 10) || 0; }
+      catch (e) { return 0; }
+    }
+    function saveHighScore(val) {
+      const current = getSavedHighScore();
+      if (val > current) {
+        try { localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(val))); } catch (e) {}
+      }
+      return Math.max(current, Math.floor(val));
+    }
+
+    // Audio Engine (Procedural Web Audio API + Web Speech API)
+    let audioCtx = null;
+    let audioEnabled = true;
+    let musicInterval = null;
+
+    function initAudio() {
+      if (!audioEnabled) return;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      if (!musicInterval && audioCtx) startAmbientMusic();
+    }
+
+    function playTone(freq, type, dur, vol = 0.08, endFreq = null) {
+      if (!audioEnabled || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (e) {}
+    }
+
+    function playShockwaveSFX() {
+      playTone(130, 'sawtooth', 0.65, 0.22, 28);
+      playTone(75, 'sine', 0.9, 0.25, 22);
+      setTimeout(() => playTone(320, 'triangle', 0.28, 0.08, 90), 60);
+    }
+    function playAttackSFX() { playTone(520, 'triangle', 0.11, 0.09, 210); }
+    function playHitSFX() { playTone(160, 'square', 0.09, 0.08, 70); }
+    function playCoinSFX() { playTone(880, 'sine', 0.09, 0.07, 1320); }
+    function playLevelUpSFX() {
+      [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => playTone(n, 'triangle', 0.2, 0.1), i * 85));
+    }
+    function startAmbientMusic() {
+      const notes = [196, 220, 261.6, 293.6, 329.6, 261.6, 246.9, 220];
+      let idx = 0;
+      musicInterval = setInterval(() => {
+        if (!audioEnabled || !state.running) return;
+        playTone(notes[idx % notes.length], 'sine', 0.85, 0.02);
+        idx++;
+      }, 950);
+    }
+
+    function speakVoice(text, speaker = 'Grunger', style = 'hero') {
+      showDialogueToast(speaker, text);
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        if (style === 'doom') {
+          u.pitch = 0.45;
+          u.rate = 0.86;
+          u.volume = 1.0;
+        } else {
+          u.pitch = 1.05;
+          u.rate = 1.0;
+          u.volume = 0.9;
+        }
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    let toastTimer = null;
+    function showDialogueToast(speaker, text) {
+      const el = document.getElementById('dialogue-toast');
+      document.getElementById('dialogue-speaker').textContent = speaker;
+      document.getElementById('dialogue-text').textContent = text;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 5200);
+    }
+
+    // ---------------------------------------------------------
+    // 2. GAME STATE
+    // ---------------------------------------------------------
+    let selectedHeroId = 'gupp';
+    const state = {
+      running: false,
+      pausedForDialog: false,
+      endlessMode: false,
+      cameraMode: '3P', // '3P' or '1P'
+      level: 1,
+      xp: 0,
+      xpNext: 100,
+      hp: 140,
+      maxHp: 140,
+      baseAtk: 24,
+      bonusAtk: 0,
+      speed: 12,
+      coins: 0,
+      score: 0,
+      highScore: getSavedHighScore(),
+      skillPoints: 0,
+      shockwaveDmg: 95,
+      shockwaveRadius: 15,
+      shockwaveCooldown: 0,
+      shockwaveMaxCooldown: 2.2,
+      attackCooldown: 0,
+      ownedRelics: new Set(),
+      quests: {
+        talkGrunger: false,
+        coins50: false,
+        shockwaves3: 0,
+        defeatGrint: 0
+      },
+      bossAlive: false
+    };
+
+    // ---------------------------------------------------------
+    // 3. THREE.JS SCENE, ENVIRONMENT & ARTICULATED HUMANOIDS
+    // ---------------------------------------------------------
+    const container = document.getElementById('game-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x060b18);
+    scene.fog = new THREE.FogExp2(0x070d1d, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xfde68a, 0x0f172a, 0.85);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+    dirLight.position.set(28, 46, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+    const rimLight = new THREE.PointLight(0x38bdf8, 1.3, 80);
+    rimLight.position.set(-22, 14, -20);
+    scene.add(rimLight);
+    const goldLight = new THREE.PointLight(0xf59e0b, 1.2, 80);
+    goldLight.position.set(22, 14, 20);
+    scene.add(goldLight);
+
+    // Ocean Plane surrounding Casino Island
+    const oceanGeo = new THREE.PlaneGeometry(340, 340, 32, 32);
+    const oceanMat = new THREE.MeshStandardMaterial({
+      color: 0x0b2b4c, roughness: 0.25, metalness: 0.55, flatShading: true
+    });
+    const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.y = -2.2;
+    scene.add(ocean);
+
+    // Casino Island Circular Floor
+    const islandGeo = new THREE.CylinderGeometry(42, 46, 2.2, 48);
+    const islandMat = new THREE.MeshStandardMaterial({ color: 0x0f4c3a, roughness: 0.6, metalness: 0.15 });
+    const island = new THREE.Mesh(islandGeo, islandMat);
+    island.position.y = -1.1;
+    island.receiveShadow = true;
+    scene.add(island);
+
+    // Golden Casino Trim Ring
+    const trimGeo = new THREE.TorusGeometry(42, 0.65, 16, 64);
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.25 });
+    const trim = new THREE.Mesh(trimGeo, trimMat);
+    trim.rotation.x = Math.PI / 2;
+    trim.position.y = 0.15;
+    scene.add(trim);
+
+    // Inner Dueling Ring
+    const innerRing = new THREE.Mesh(
+      new THREE.RingGeometry(12, 12.6, 48),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide })
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.04;
+    scene.add(innerRing);
+
+    // Pillars & Giant Floating Solitaire Cards
+    const floatingCards = [];
+    function createCardTexture(label, suit, colorHex) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 192;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(0, 0, 128, 192);
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 120, 184);
+      ctx.fillStyle = colorHex;
+      ctx.font = 'bold 42px Cinzel, serif';
+      ctx.fillText(label, 16, 48);
+      ctx.font = 'bold 72px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(suit, 64, 125);
+      const tex = new THREE.CanvasTexture(c);
+      return tex;
+    }
+
+    const cardDefs = [
+      { l: 'A', s: '♠', c: '#0f172a' },
+      { l: 'K', s: '♥', c: '#be123c' },
+      { l: 'Q', s: '♦', c: '#dc2626' },
+      { l: 'J', s: '♣', c: '#111827' }
+    ];
+
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const r = 34;
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 1.25, 11, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.75, roughness: 0.3 })
+      );
+      pillar.position.set(Math.cos(ang) * r, 5.5, Math.sin(ang) * r);
+      pillar.castShadow = true;
+      scene.add(pillar);
+
+      const d = cardDefs[i % cardDefs.length];
+      const cardMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 4.8, 0.2),
+        new THREE.MeshStandardMaterial({ map: createCardTexture(d.l, d.s, d.c), emissive: 0x332200, emissiveIntensity: 0.25 })
+      );
+      cardMesh.position.set(Math.cos(ang) * r, 14 + (i % 3), Math.sin(ang) * r);
+      cardMesh.lookAt(0, 14, 0);
+      scene.add(cardMesh);
+      floatingCards.push({ mesh: cardMesh, baseY: cardMesh.position.y, phase: i * 0.7 });
+    }
+
+    // ---------------------------------------------------------
+    // Articulated Realistic Humanoid Builder (All 8 Anatomical Parts)
+    // ---------------------------------------------------------
+    function buildHumanRig(opts) {
+      const { bodyColor = 0x38bdf8, accentColor = 0xfacc15, skinColor = 0xf1c27d, scale = 1, isBoss = false } = opts;
+      const root = new THREE.Group();
+
+      // 3. Pelvis / Hips (Root Center of Mass)
+      const hips = new THREE.Group();
+      hips.position.y = 1.0 * scale;
+      root.add(hips);
+      const pelvisMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55 * scale, 0.24 * scale, 0.32 * scale),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+      );
+      hips.add(pelvisMesh);
+
+      // 2. Thorax, Ribcage & Abdomen (3 Spine Segments)
+      const spineLower = new THREE.Group();
+      spineLower.position.y = 0.16 * scale;
+      hips.add(spineLower);
+      const abdomen = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24 * scale, 0.22 * scale, 0.3 * scale, 10),
+        new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.45 })
+      );
+      abdomen.position.y = 0.15 * scale;
+      spineLower.add(abdomen);
+
+      const chest = new THREE.Group();
+      chest.position.y = 0.32 * scale;
+      spineLower.add(chest);
+      const ribcage = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62 * scale, 0.42 * scale, 0.34 * scale),
+        new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.35, roughness: 0.4 })
+      );
+      ribcage.position.y = 0.2 * scale;
+      ribcage.castShadow = true;
+      chest.add(ribcage);
+
+      // Cape / Mantle Accent
+      const trimBand = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66 * scale, 0.08 * scale, 0.37 * scale),
+        new THREE.MeshStandardMaterial({ color: accentColor, metalness: 0.8, roughness: 0.25 })
+      );
+      trimBand.position.y = 0.36 * scale;
+      chest.add(trimBand);
+
+      // 1. Neck & Clavicles (Auto-Lift Shoulders)
+      const neck = new THREE.Group();
+      neck.position.y = 0.42 * scale;
+      chest.add(neck);
+      const neckMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1 * scale, 0.12 * scale, 0.18 * scale, 8),
+        new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.55 })
+      );
+      neckMesh.position.y = 0.08 * scale;
+      neck.add(neckMesh);
+
+      // 0. Head, Cranium & Facial Rig (Jaw, LeftEye, RightEye, SSS Ear/Nose highlights)
+      const head = new THREE.Group();
+      head.position.y = 0.24 * scale;
+      neck.add(head);
+      const cranium = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24 * scale, 16, 16),
+        new THREE.MeshStandardMaterial({ color: isBoss ? 0x64748b : skinColor, roughness: 0.5 })
+      );
+      head.add(cranium);
+
+      const sssMat = new THREE.MeshStandardMaterial({ color: 0xff8a80, emissive: 0x661111, emissiveIntensity: 0.25, roughness: 0.4 });
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.045 * scale, 0.09 * scale, 6), sssMat);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, -0.02 * scale, 0.23 * scale);
+      head.add(nose);
+
+      const earL = new THREE.Mesh(new THREE.SphereGeometry(0.045 * scale, 6, 6), sssMat);
+      earL.position.set(-0.23 * scale, 0, 0);
+      head.add(earL);
+      const earR = earL.clone();
+      earR.position.x = 0.23 * scale;
+      head.add(earR);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xff1744 : 0x38bdf8 });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.032 * scale, 8, 8), eyeMat);
+      leftEye.position.set(-0.08 * scale, 0.04 * scale, 0.2 * scale);
+      head.add(leftEye);
+      const rightEye = leftEye.clone();
+      rightEye.position.x = 0.08 * scale;
+      head.add(rightEye);
+
+      const jaw = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16 * scale, 0.07 * scale, 0.1 * scale),
+        new THREE.MeshStandardMaterial({ color: isBoss ? 0x334155 : skinColor })
+      );
+      jaw.position.set(0, -0.14 * scale, 0.16 * scale);
+      head.add(jaw);
+
+      // Crown for Boss Grint
+      if (isBoss) {
+        const crown = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24 * scale, 0.26 * scale, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 })
+        );
+        crown.position.y = 0.28 * scale;
+        head.add(crown);
+      }
+
+      // 4 & 5. Arms + Twist Bones + Hands & Fingers
+      function makeArm(side) {
+        const clavicle = new THREE.Group();
+        clavicle.position.set(side * 0.36 * scale, 0.36 * scale, 0);
+        chest.add(clavicle);
+
+        const upperArm = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09 * scale, 0.08 * scale, 0.38 * scale, 8),
+          new THREE.MeshStandardMaterial({ color: bodyColor })
+        );
+        upperArm.position.y = -0.18 * scale;
+        clavicle.add(upperArm);
+
+        const forearmGroup = new THREE.Group();
+        forearmGroup.position.y = -0.38 * scale;
+        clavicle.add(forearmGroup);
+        const forearm = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.075 * scale, 0.065 * scale, 0.36 * scale, 8),
+          new THREE.MeshStandardMaterial({ color: accentColor })
+        );
+        forearm.position.y = -0.18 * scale;
+        forearmGroup.add(forearm);
+
+        const hand = new THREE.Mesh(
+          new THREE.BoxGeometry(0.11 * scale, 0.11 * scale, 0.08 * scale),
+          new THREE.MeshStandardMaterial({ color: skinColor })
+        );
+        hand.position.y = -0.4 * scale;
+        forearmGroup.add(hand);
+
+        // Glowing Solitaire Card Blade in right hand
+        if (side === 1) {
+          const weaponCard = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32 * scale, 0.48 * scale, 0.03 * scale),
+            new THREE.MeshStandardMaterial({ color: isBoss ? 0xf43f5e : 0xfde047, emissive: isBoss ? 0x9f1239 : 0xca8a04, emissiveIntensity: 0.7 })
+          );
+          weaponCard.position.set(0, -0.58 * scale, 0.18 * scale);
+          forearmGroup.add(weaponCard);
+        }
+
+        return { clavicle, forearmGroup };
+      }
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+
+      // 6 & 7. Thighs, Knees, Shins, Ankles, Feet & Toes
+      function makeLeg(side) {
+        const hipJoint = new THREE.Group();
+        hipJoint.position.set(side * 0.17 * scale, -0.08 * scale, 0);
+        hips.add(hipJoint);
+        const thigh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11 * scale, 0.095 * scale, 0.45 * scale, 8),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        thigh.position.y = -0.22 * scale;
+        hipJoint.add(thigh);
+
+        const knee = new THREE.Group();
+        knee.position.y = -0.45 * scale;
+        hipJoint.add(knee);
+        const shin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09 * scale, 0.075 * scale, 0.42 * scale, 8),
+          new THREE.MeshStandardMaterial({ color: bodyColor })
+        );
+        shin.position.y = -0.21 * scale;
+        knee.add(shin);
+
+        const foot = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14 * scale, 0.09 * scale, 0.28 * scale),
+          new THREE.MeshStandardMaterial({ color: accentColor })
+        );
+        foot.position.set(0, -0.44 * scale, 0.08 * scale);
+        knee.add(foot);
+        return { hipJoint, knee };
+      }
+      const leftLeg = makeLeg(-1);
+      const rightLeg = makeLeg(1);
+
+      return { root, hips, spineLower, chest, neck, head, jaw, leftArm, rightArm, leftLeg, rightLeg, animPhase: Math.random() * 6 };
+    }
+
+    function animateRig(rig, dt, moving, attacking = false, talking = false) {
+      rig.animPhase += dt * (moving ? 9.5 : 2.5);
+      const s = Math.sin(rig.animPhase);
+      // Breathing idle & spine lean
+      rig.chest.rotation.x = moving ? 0.14 : Math.sin(rig.animPhase) * 0.03;
+      rig.jaw.position.y = talking ? (-0.14 + Math.abs(Math.sin(rig.animPhase * 4)) * 0.04) : -0.14;
+
+      if (moving) {
+        rig.leftLeg.hipJoint.rotation.x = s * 0.65;
+        rig.rightLeg.hipJoint.rotation.x = -s * 0.65;
+        rig.leftLeg.knee.rotation.x = Math.max(0, -s * 0.6);
+        rig.rightLeg.knee.rotation.x = Math.max(0, s * 0.6);
+        rig.leftArm.clavicle.rotation.x = -s * 0.5;
+        rig.rightArm.clavicle.rotation.x = s * 0.5;
+      } else {
+        rig.leftLeg.hipJoint.rotation.x *= 0.85;
+        rig.rightLeg.hipJoint.rotation.x *= 0.85;
+        rig.leftLeg.knee.rotation.x *= 0.85;
+        rig.rightLeg.knee.rotation.x *= 0.85;
+        rig.leftArm.clavicle.rotation.x *= 0.85;
+        rig.rightArm.clavicle.rotation.x *= 0.85;
+      }
+
+      if (attacking) {
+        // Clavicle Auto-Lift during strike
+        rig.rightArm.clavicle.rotation.x = -1.65;
+        rig.rightArm.clavicle.rotation.z = -0.35;
+      } else {
+        rig.rightArm.clavicle.rotation.z *= 0.85;
+      }
+    }
+
+    // Entities
+    let playerRig = null;
+    const playerPos = new THREE.Vector3(0, 0, 14);
+    let playerYaw = Math.PI;
+    let attackAnimTimer = 0;
+
+    const npcs = [];
+    const enemies = [];
+    const projectiles = [];
+    const coins = [];
+    const shockwaves = [];
+
+    function spawnNPCs() {
+      const grunger = {
+        name: 'Grunger',
+        role: 'Leader of Magical Cards',
+        rig: buildHumanRig({ bodyColor: 0x0f172a, accentColor: 0xfacc15, scale: 1.15 }),
+        pos: new THREE.Vector3(-8, 0, 8),
+        line: 'Welcome to Empowered Magical Solitaire! No cheat can win for the humble. Defeat Grint and his forbidden cards!',
+        style: 'doom',
+        talked: false
+      };
+      grunger.rig.root.position.copy(grunger.pos);
+      scene.add(grunger.rig.root);
+      npcs.push(grunger);
+
+      const franco = {
+        name: 'Franco Debonaire',
+        role: 'Solitaire Dealer',
+        rig: buildHumanRig({ bodyColor: 0x6d28d9, accentColor: 0xfde047, scale: 1.05 }),
+        pos: new THREE.Vector3(8, 0, 8),
+        line: 'Place your humble bet! Use SPACEBAR Shockwave whenever Grint multiplies his cheating cards!',
+        style: 'hero',
+        talked: false
+      };
+      franco.rig.root.position.copy(franco.pos);
+      scene.add(franco.rig.root);
+      npcs.push(franco);
+    }
+    spawnNPCs();
+
+    function clearCombatEntities() {
+      enemies.forEach(e => scene.remove(e.rig.root));
+      enemies.length = 0;
+      projectiles.forEach(p => scene.remove(p.mesh));
+      projectiles.length = 0;
+    }
+
+    function spawnWaveForLevel(lvl) {
+      const minionCount = Math.min(28, 3 + Math.floor(lvl * 1.15));
+      const bossCount = Math.min(6, 1 + Math.floor((lvl - 1) / 4));
+      const hpScale = 1 + (lvl - 1) * 0.42;
+
+      for (let i = 0; i < minionCount; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 16 + Math.random() * 18;
+        const rig = buildHumanRig({ bodyColor: 0x9f1239, accentColor: 0xfda4af, scale: 0.92, isBoss: false });
+        const pos = new THREE.Vector3(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+        rig.root.position.copy(pos);
+        scene.add(rig.root);
+        enemies.push({
+          type: 'minion', name: 'Cheating Card Minion',
+          rig, pos, hp: Math.round(55 * hpScale), maxHp: Math.round(55 * hpScale),
+          speed: 3.4 + Math.min(4, lvl * 0.06), atk: 7 + lvl * 1.2, hitCd: 0
+        });
+      }
+
+      for (let b = 0; b < bossCount; b++) {
+        const ang = (b / bossCount) * Math.PI * 2;
+        const dist = 22;
+        const rig = buildHumanRig({ bodyColor: 0x4c0519, accentColor: 0xfacc15, scale: 1.55, isBoss: true });
+        const pos = new THREE.Vector3(Math.cos(ang) * dist, 0, Math.sin(ang) * dist);
+        rig.root.position.copy(pos);
+        scene.add(rig.root);
+        enemies.push({
+          type: 'boss', name: b === 0 ? 'GRINT (1A • 2K • 2Q)' : `GRINT CLONE #${b + 1}`,
+          rig, pos, hp: Math.round(280 * hpScale), maxHp: Math.round(280 * hpScale),
+          speed: 3.9 + Math.min(3.5, lvl * 0.04), atk: 12 + lvl * 1.8, hitCd: 0
+        });
+      }
+      state.bossAlive = true;
+    }
+
+    function spawnCoin(pos) {
+      const coin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.45, metalness: 0.9 })
+      );
+      coin.rotation.x = Math.PI / 2;
+      coin.position.set(pos.x + (Math.random() - 0.5) * 1.5, 0.65, pos.z + (Math.random() - 0.5) * 1.5);
+      scene.add(coin);
+      coins.push({ mesh: coin, value: 5 + Math.floor(state.level * 0.5) });
+    }
+
+    // ---------------------------------------------------------
+    // 4. COMBAT: CARD STRIKE & SPACEBAR SHOCKWAVE
+    // ---------------------------------------------------------
+    function playerAttack() {
+      if (!state.running || state.pausedForDialog || state.attackCooldown > 0) return;
+      state.attackCooldown = 0.28;
+      attackAnimTimer = 0.22;
+      playAttackSFX();
+
+      const dir = new THREE.Vector3(Math.sin(playerYaw), 0, Math.cos(playerYaw)).normalize();
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.12, 0.85),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      mesh.position.set(playerPos.x, 1.35, playerPos.z).addScaledVector(dir, 1.2);
+      mesh.lookAt(mesh.position.clone().add(dir));
+      scene.add(mesh);
+      projectiles.push({
+        mesh, vel: dir.multiplyScalar(32), life: 1.5, dmg: state.baseAtk + state.bonusAtk
+      });
+    }
+
+    function triggerShockwave() {
+      if (!state.running || state.pausedForDialog || state.shockwaveCooldown > 0) return;
+      state.shockwaveCooldown = state.shockwaveMaxCooldown;
+      state.quests.shockwaves3++;
+      playShockwaveSFX();
+
+      // Screen Flash
+      const flash = document.getElementById('screen-flash');
+      flash.style.opacity = '0.42';
+      setTimeout(() => flash.style.opacity = '0', 160);
+
+      // Visual Expanding 3D Shockwave Ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.8, 2.2, 48),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(playerPos.x, 0.25, playerPos.z);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, radius: 1, maxRadius: state.shockwaveRadius, life: 0.55 });
+
+      // Massive AoE Damage to all enemies within Shockwave radius
+      const dmg = state.shockwaveDmg + Math.floor(state.bonusAtk * 1.4);
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        const d = e.pos.distanceTo(playerPos);
+        if (d <= state.shockwaveRadius) {
+          damageEnemy(i, dmg, true);
+          const push = e.pos.clone().sub(playerPos).normalize();
+          e.pos.addScaledVector(push, 4.5);
+        }
+      }
+      updateHUD();
+    }
+
+    function spawnFloatingDamage(worldPos, text, color = '#fde047') {
+      const v = worldPos.clone();
+      v.y += 2.2;
+      v.project(camera);
+      if (v.z > 1) return;
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const div = document.createElement('div');
+      div.className = 'floating-dmg text-sm sm:text-base';
+      div.style.left = `${x}px`;
+      div.style.top = `${y}px`;
+      div.style.color = color;
+      div.textContent = text;
+      document.getElementById('dmg-layer').appendChild(div);
+      setTimeout(() => div.remove(), 900);
+    }
+
+    function damageEnemy(idx, amount, isShockwave = false) {
+      const e = enemies[idx];
+      if (!e) return;
+      e.hp -= amount;
+      playHitSFX();
+      spawnFloatingDamage(e.pos, isShockwave ? `💥-${amount}` : `-${amount}`, isShockwave ? '#fef08a' : '#fda4af');
+
+      if (e.hp <= 0) {
+        const isBoss = e.type === 'boss';
+        scene.remove(e.rig.root);
+        enemies.splice(idx, 1);
+
+        spawnCoin(e.pos);
+        if (isBoss) { spawnCoin(e.pos); spawnCoin(e.pos); }
+
+        const pts = isBoss ? 250 * state.level : 30 * state.level;
+        state.score += pts;
+        state.highScore = saveHighScore(state.score);
+        gainXP(isBoss ? 85 : 22);
+
+        if (isBoss) {
+          state.quests.defeatGrint++;
+          speakVoice('Impossible! My cheating 1 ace, 2 kings, and 2 queens have been defeated!', 'Grint', 'doom');
+          const remainingBosses = enemies.some(x => x.type === 'boss');
+          if (!remainingBosses) {
+            state.bossAlive = false;
+            onAllBossesDefeated();
+          }
+        }
+        updateHUD();
+      }
+    }
+
+    function gainXP(amount) {
+      state.xp += amount;
+      while (state.xp >= state.xpNext && state.level < MAX_LEVEL) {
+        state.xp -= state.xpNext;
+        state.level++;
+        state.xpNext = Math.round(state.xpNext * 1.22);
+        state.maxHp += 18;
+        state.hp = state.maxHp;
+        state.baseAtk += 4;
+        state.skillPoints += 1;
+        playLevelUpSFX();
+        spawnFloatingDamage(playerPos, `LEVEL ${state.level}!`, '#38bdf8');
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 5. BOSS DEFEAT DIALOG, ENDLESS MODE & LEVEL 100 CAP
+    // ---------------------------------------------------------
+    function onAllBossesDefeated() {
+      if (state.level >= MAX_LEVEL) {
+        state.pausedForDialog = true;
+        document.getElementById('vic-highscore').textContent = state.highScore;
+        document.getElementById('victory-modal').classList.remove('hidden');
+        return;
+      }
+      if (state.endlessMode) {
+        // Non-stop Endless Mode: automatically escalate level, HP, and enemy count!
+        state.level = Math.min(MAX_LEVEL, state.level + 1);
+        state.hp = Math.min(state.maxHp, state.hp + state.maxHp * 0.35);
+        spawnWaveForLevel(state.level);
+        updateHUD();
+        return;
+      }
+      state.pausedForDialog = true;
+      document.getElementById('bd-level').textContent = state.level;
+      document.getElementById('bd-highscore').textContent = state.highScore;
+      document.getElementById('boss-defeat-modal').classList.remove('hidden');
+    }
+
+    // Clicking outside the Boss Defeat dialog closes it & continues NON-STOP Endless Mode!
+    document.getElementById('boss-defeat-modal').addEventListener('click', () => {
+      chooseEndlessMode();
+    });
+
+    function chooseNextLevel() {
+      document.getElementById('boss-defeat-modal').classList.add('hidden');
+      state.pausedForDialog = false;
+      state.level = Math.min(MAX_LEVEL, state.level + 1);
+      state.hp = state.maxHp;
+      clearCombatEntities();
+      spawnWaveForLevel(state.level);
+      updateHUD();
+    }
+
+    function chooseEndlessMode() {
+      document.getElementById('boss-defeat-modal').classList.add('hidden');
+      state.pausedForDialog = false;
+      state.endlessMode = true;
+      state.level = Math.min(MAX_LEVEL, state.level + 1);
+      spawnWaveForLevel(state.level);
+      speakVoice('Endless Mode activated! Grint and his cards will multiply non-stop until Level 100!', 'Grunger', 'doom');
+      updateHUD();
+    }
+
+    function startNewGameKeepHighScore() {
+      document.getElementById('victory-modal').classList.add('hidden');
+      state.level = 1;
+      state.xp = 0;
+      state.xpNext = 100;
+      state.score = 0;
+      state.coins = 0;
+      state.skillPoints = 0;
+      state.endlessMode = false;
+      state.pausedForDialog = false;
+      state.ownedRelics.clear();
+      startGameWithSelectedHero();
+    }
+
+    // ---------------------------------------------------------
+    // 6. INPUT, CAMERA & MINI-MAP
+    // ---------------------------------------------------------
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') { e.preventDefault(); triggerShockwave(); }
+      if (e.code === 'KeyE') playerAttack();
+      if (e.code === 'KeyV') toggleCameraMode();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    renderer.domElement.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && state.running && !state.pausedForDialog) {
+        initAudio();
+        playerAttack();
+      }
+    });
+
+    // Mobile Virtual D-Pad
+    let touchMove = { x: 0, z: 0 };
+    const dpad = document.getElementById('touch-dpad');
+    const knob = document.getElementById('touch-knob');
+    if (dpad) {
+      dpad.addEventListener('touchmove', (e) => {
+        const rect = dpad.getBoundingClientRect();
+        const t = e.touches[0];
+        const dx = (t.clientX - (rect.left + rect.width / 2)) / 36;
+        const dy = (t.clientY - (rect.top + rect.height / 2)) / 36;
+        touchMove.x = Math.max(-1, Math.min(1, dx));
+        touchMove.z = Math.max(-1, Math.min(1, dy));
+        knob.style.transform = `translate(${touchMove.x * 22}px, ${touchMove.z * 22}px)`;
+      });
+      dpad.addEventListener('touchend', () => {
+        touchMove = { x: 0, z: 0 };
+        knob.style.transform = 'translate(0,0)';
+      });
+    }
+
+    function toggleCameraMode() {
+      state.cameraMode = state.cameraMode === '3P' ? '1P' : '3P';
+      document.getElementById('cam-label').textContent = state.cameraMode;
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      document.getElementById('btn-audio').textContent = audioEnabled ? '🔊 On' : '🔇 Off';
+      if (audioEnabled) initAudio();
+    }
+
+    const mmCtx = document.getElementById('minimap').getContext('2d');
+    function drawMinimap() {
+      const w = 116, h = 116, cx = w / 2, cy = h / 2, sc = 1.3;
+      mmCtx.clearRect(0, 0, w, h);
+      mmCtx.fillStyle = '#061325';
+      mmCtx.fillRect(0, 0, w, h);
+      mmCtx.strokeStyle = 'rgba(250,204,21,0.45)';
+      mmCtx.beginPath();
+      mmCtx.arc(cx, cy, 42 * sc, 0, Math.PI * 2);
+      mmCtx.stroke();
+
+      // NPCs (cyan)
+      mmCtx.fillStyle = '#38bdf8';
+      npcs.forEach(n => {
+        mmCtx.beginPath();
+        mmCtx.arc(cx + n.pos.x * sc, cy + n.pos.z * sc, 3, 0, Math.PI * 2);
+        mmCtx.fill();
+      });
+
+      // Enemies (red/pink)
+      enemies.forEach(e => {
+        mmCtx.fillStyle = e.type === 'boss' ? '#facc15' : '#f43f5e';
+        mmCtx.beginPath();
+        mmCtx.arc(cx + e.pos.x * sc, cy + e.pos.z * sc, e.type === 'boss' ? 4.5 : 2.5, 0, Math.PI * 2);
+        mmCtx.fill();
+      });
+
+      // Player (emerald)
+      mmCtx.fillStyle = '#34d399';
+      mmCtx.beginPath();
+      mmCtx.arc(cx + playerPos.x * sc, cy + playerPos.z * sc, 4, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+
+    // ---------------------------------------------------------
+    // 7. UI MODALS, HUD, SKILLS & RELICS
+    // ---------------------------------------------------------
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'skills-modal') renderSkillsModal();
+      if (id === 'inv-modal') renderRelicsModal();
+    }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+    function renderHeroSelect() {
+      const grid = document.getElementById('hero-select-grid');
+      grid.innerHTML = HEROES.map(h => `
+        <button onclick="selectHero('${h.id}')" class="text-left rounded-xl p-3 border transition-all cursor-pointer ${
+          selectedHeroId === h.id
+            ? 'bg-amber-500/20 border-amber-400 shadow-lg shadow-amber-500/15'
+            : 'bg-slate-900/70 border-slate-700 hover:border-amber-400/50'
+        }">
+          <div class="font-title font-bold text-amber-300 text-base">${h.name}</div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">${h.role}</div>
+          <div class="mt-2 text-[11px] text-slate-200 flex gap-2">
+            <span>HP ${h.hp}</span><span>ATK ${h.atk}</span><span>SPD ${h.spd}</span>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1.5 leading-snug">${h.desc}</p>
+        </button>
+      `).join('');
+      document.getElementById('start-highscore').textContent = getSavedHighScore();
+    }
+
+    function selectHero(id) {
+      selectedHeroId = id;
+      renderHeroSelect();
+    }
+
+    function renderSkillsModal() {
+      document.getElementById('modal-sp').textContent = state.skillPoints;
+      const skills = [
+        { name: 'Attack Mastery', desc: '+8 Card Strike DMG', cost: 1, act: () => { state.bonusAtk += 8; } },
+        { name: 'Vitality of Humility', desc: '+35 Max HP & Full Heal', cost: 1, act: () => { state.maxHp += 35; state.hp = state.maxHp; } },
+        { name: 'Empowered Shockwave', desc: '+30 Wave DMG & +2 Radius', cost: 1, act: () => { state.shockwaveDmg += 30; state.shockwaveRadius += 2; } },
+        { name: 'Swift Focus', desc: '+1.5 Move Speed', cost: 1, act: () => { state.speed += 1.5; } }
+      ];
+      document.getElementById('skill-grid').innerHTML = skills.map((s, idx) => `
+        <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-700">
+          <div class="font-bold text-amber-300 text-sm">${s.name}</div>
+          <div class="text-xs text-slate-300 mt-0.5">${s.desc}</div>
+          <button ${state.skillPoints < s.cost ? 'disabled' : ''} onclick="buySkill(${idx})"
+            class="mt-2 w-full rounded-lg py-1.5 text-xs font-bold ${state.skillPoints >= s.cost ? 'gold-btn cursor-pointer' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+            Upgrade (1 SP)
+          </button>
+        </div>
+      `).join('');
+      window._skillActions = skills;
+    }
+    function buySkill(idx) {
+      if (state.skillPoints < 1) return;
+      state.skillPoints--;
+      window._skillActions[idx].act();
+      playLevelUpSFX();
+      renderSkillsModal();
+      updateHUD();
+    }
+
+    function renderRelicsModal() {
+      document.getElementById('modal-coins').textContent = state.coins;
+      document.getElementById('relic-grid').innerHTML = RELICS.map(r => {
+        const owned = state.ownedRelics.has(r.id);
+        return `
+          <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center justify-between">
+            <div>
+              <div class="font-bold text-amber-300 text-sm">${r.name}</div>
+              <div class="text-xs text-emerald-300">${r.bonus}</div>
+            </div>
+            <button ${owned || state.coins < r.cost ? 'disabled' : ''} onclick="buyRelic('${r.id}')"
+              class="rounded-lg px-3 py-1.5 text-xs font-bold ${owned ? 'bg-emerald-500/20 text-emerald-300' : (state.coins >= r.cost ? 'gold-btn cursor-pointer' : 'bg-slate-800 text-slate-500')}">
+              ${owned ? 'EQUIPPED' : `🪙 ${r.cost}`}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+    function buyRelic(id) {
+      const r = RELICS.find(x => x.id === id);
+      if (!r || state.ownedRelics.has(id) || state.coins < r.cost) return;
+      state.coins -= r.cost;
+      state.ownedRelics.add(id);
+      r.apply();
+      playCoinSFX();
+      renderRelicsModal();
+      updateHUD();
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-level').textContent = state.level;
+      document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.round(state.hp))} / ${Math.round(state.maxHp)}`;
+      document.getElementById('hud-hp-bar').style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
+      document.getElementById('hud-xp-text').textContent = `${Math.round(state.xp)} / ${state.xpNext}`;
+      document.getElementById('hud-xp-bar').style.width = `${Math.min(100, (state.xp / state.xpNext) * 100)}%`;
+
+      const swReady = state.shockwaveCooldown <= 0;
+      document.getElementById('hud-sw-text').textContent = swReady ? 'READY' : `${state.shockwaveCooldown.toFixed(1)}s`;
+      document.getElementById('hud-sw-bar').style.width = `${swReady ? 100 : (1 - state.shockwaveCooldown / state.shockwaveMaxCooldown) * 100}%`;
+
+      document.getElementById('hud-coins').textContent = state.coins;
+      document.getElementById('hud-sp').textContent = state.skillPoints;
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('hud-highscore').textContent = state.highScore;
+      document.getElementById('hud-enemies').textContent = enemies.length;
+
+      const badge = document.getElementById('hud-mode-badge');
+      badge.textContent = state.endlessMode ? 'Endless ∞' : 'Normal';
+      badge.className = state.endlessMode
+        ? 'px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] uppercase'
+        : 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] uppercase';
+
+      // Boss Bar
+      const boss = enemies.find(e => e.type === 'boss');
+      const bossHud = document.getElementById('boss-hud');
+      if (boss) {
+        bossHud.classList.remove('hidden');
+        document.getElementById('boss-name').textContent = `BOSS: ${boss.name}`;
+        document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.round(boss.hp))} / ${Math.round(boss.maxHp)}`;
+        document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+      } else {
+        bossHud.classList.add('hidden');
+      }
+
+      // Quests
+      document.getElementById('quest-list').innerHTML = `
+        <div class="${state.quests.defeatGrint > 0 ? 'text-emerald-300' : 'text-slate-200'}">• Main: Defeat Grint (${state.quests.defeatGrint})</div>
+        <div class="${state.quests.talkGrunger ? 'text-emerald-300' : 'text-slate-200'}">• Side: Talk to Grunger ${state.quests.talkGrunger ? '✓' : ''}</div>
+        <div class="${state.quests.shockwaves3 >= 3 ? 'text-emerald-300' : 'text-slate-200'}">• Side: Shockwaves (${Math.min(3, state.quests.shockwaves3)}/3)</div>
+      `;
+    }
+
+    function startGameWithSelectedHero() {
+      initAudio();
+      const hero = HEROES.find(h => h.id === selectedHeroId) || HEROES[0];
+      state.maxHp = hero.hp;
+      state.hp = hero.hp;
+      state.baseAtk = hero.atk;
+      state.speed = hero.spd;
+      state.running = true;
+      state.pausedForDialog = false;
+
+      if (playerRig) scene.remove(playerRig.root);
+      playerRig = buildHumanRig({ bodyColor: hero.color, accentColor: hero.accent, scale: 1.05 });
+      playerPos.set(0, 0, 14);
+      playerRig.root.position.copy(playerPos);
+      scene.add(playerRig.root);
+
+      document.getElementById('hud-hero-name').textContent = hero.name;
+      document.getElementById('hud-hero-class').textContent = hero.role;
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('mobile-controls').classList.remove('hidden');
+
+      clearCombatEntities();
+      spawnWaveForLevel(state.level);
+      updateHUD();
+      speakVoice(`Welcome ${hero.name}. Play with humility on Casino Island Solitaires and defeat Grint!`, 'Grunger', 'doom');
+    }
+
+    document.getElementById('btn-start-game').addEventListener('click', startGameWithSelectedHero);
+
+    // ---------------------------------------------------------
+    // 8. MAIN ANIMATION LOOP
+    // ---------------------------------------------------------
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Floating environment cards
+      floatingCards.forEach(fc => {
+        fc.mesh.position.y = fc.baseY + Math.sin(now * 0.002 + fc.phase) * 0.85;
+        fc.mesh.rotation.y += dt * 0.25;
+      });
+      // Subtle ocean shimmer
+      ocean.position.y = -2.2 + Math.sin(now * 0.0012) * 0.12;
+
+      if (state.running && !state.pausedForDialog && playerRig) {
+        if (state.attackCooldown > 0) state.attackCooldown -= dt;
+        if (state.shockwaveCooldown > 0) state.shockwaveCooldown -= dt;
+        if (attackAnimTimer > 0) attackAnimTimer -= dt;
+
+        // Player Movement
+        let mx = 0, mz = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) mz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) mz += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+        mx += touchMove.x;
+        mz += touchMove.z;
+
+        const moving = Math.hypot(mx, mz) > 0.05;
+        if (moving) {
+          const sprint = (keys['ShiftLeft'] || keys['ShiftRight']) ? 1.45 : 1;
+          const len = Math.hypot(mx, mz);
+          mx /= len; mz /= len;
+          playerPos.x += mx * state.speed * sprint * dt;
+          playerPos.z += mz * state.speed * sprint * dt;
+          const dist = Math.hypot(playerPos.x, playerPos.z);
+          if (dist > 39.5) { playerPos.x = (playerPos.x / dist) * 39.5; playerPos.z = (playerPos.z / dist) * 39.5; }
+          playerYaw = Math.atan2(mx, mz);
+        }
+
+        playerRig.root.position.copy(playerPos);
+        playerRig.root.rotation.y = playerYaw;
+        animateRig(playerRig, dt, moving, attackAnimTimer > 0, false);
+
+        // NPC Proximity Dialogue
+        npcs.forEach(n => {
+          animateRig(n.rig, dt, false, false, false);
+          if (n.pos.distanceTo(playerPos) < 4.5 && !n.talked) {
+            n.talked = true;
+            if (n.name === 'Grunger') state.quests.talkGrunger = true;
+            speakVoice(n.line, n.name, n.style);
+          }
+        });
+
+        // Projectiles
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          p.mesh.position.addScaledVector(p.vel, dt);
+          p.life -= dt;
+          let hit = false;
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            if (p.mesh.position.distanceTo(enemies[j].pos) < (enemies[j].type === 'boss' ? 2.4 : 1.5)) {
+              damageEnemy(j, p.dmg);
+              hit = true;
+              break;
+            }
+          }
+          if (hit || p.life <= 0) {
+            scene.remove(p.mesh);
+            projectiles.splice(i, 1);
+          }
+        }
+
+        // Shockwave visual rings
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.life -= dt;
+          const progress = 1 - Math.max(0, sw.life / 0.55);
+          const sc = 1 + progress * sw.maxRadius * 0.65;
+          sw.mesh.scale.set(sc, sc, 1);
+          sw.mesh.material.opacity = Math.max(0, sw.life / 0.55);
+          if (sw.life <= 0) {
+            scene.remove(sw.mesh);
+            shockwaves.splice(i, 1);
+          }
+        }
+
+        // Coins pickup
+        for (let i = coins.length - 1; i >= 0; i--) {
+          const c = coins[i];
+          c.mesh.rotation.z += dt * 3;
+          if (c.mesh.position.distanceTo(playerPos) < 2.2) {
+            state.coins += c.value;
+            playCoinSFX();
+            scene.remove(c.mesh);
+            coins.splice(i, 1);
+          }
+        }
+
+        // Enemies AI
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const toPlayer = playerPos.clone().sub(e.pos);
+          const dist = toPlayer.length();
+          if (dist > 1.8) {
+            toPlayer.normalize();
+            e.pos.addScaledVector(toPlayer, e.speed * dt);
+            e.rig.root.rotation.y = Math.atan2(toPlayer.x, toPlayer.z);
+          } else if (e.hitCd <= 0) {
+            e.hitCd = 1.0;
+            state.hp -= e.atk;
+            playHitSFX();
+            spawnFloatingDamage(playerPos, `-${Math.round(e.atk)}`, '#f43f5e');
+            if (state.hp <= 0) {
+              // Auto-revive with small score penalty only in Endless or restart level
+              state.hp = state.maxHp;
+              playerPos.set(0, 0, 14);
+              speakVoice('Stay humble and focus! Regain your strength and strike back with SPACEBAR!', 'Grunger', 'doom');
+            }
+          }
+          if (e.hitCd > 0) e.hitCd -= dt;
+          e.rig.root.position.copy(e.pos);
+          animateRig(e.rig, dt, dist > 1.8, e.hitCd > 0.75, false);
+        }
+
+        // Camera Follow (3P vs 1P)
+        if (state.cameraMode === '1P') {
+          camera.position.set(playerPos.x, 1.95, playerPos.z);
+          camera.lookAt(playerPos.x + Math.sin(playerYaw) * 12, 1.7, playerPos.z + Math.cos(playerYaw) * 12);
+        } else {
+          const desired = new THREE.Vector3(playerPos.x, playerPos.y + 11.5, playerPos.z + 15.5);
+          camera.position.lerp(desired, 0.12);
+          camera.lookAt(playerPos.x, 1.4, playerPos.z);
+        }
+
+        drawMinimap();
+        updateHUD();
+      } else {
+        // Gentle title-screen orbit camera
+        const ang = now * 0.0002;
+        camera.position.set(Math.cos(ang) * 32, 16, Math.sin(ang) * 32);
+        camera.lookAt(0, 3, 0);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    renderHeroSelect();
+    window.onload = function () {
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
